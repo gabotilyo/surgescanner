@@ -284,12 +284,12 @@ setInterval(()=>{if($('auto').checked&&running)scan()},300000);
 $('ex').addEventListener('change',()=>{run++;$('bull').innerHTML=$('bear').innerHTML=''});
 
 // Price alerts
-let alerts=[];
+let alerts=[], editing=null;
 try{alerts=JSON.parse(localStorage.getItem('priceAlerts'))||[]}catch(e){}
 function save(){try{localStorage.setItem('priceAlerts',JSON.stringify(alerts))}catch(e){}}
 function render(){
-  const ex=$('ex').value;
-  $('plist').innerHTML=alerts.map((a,i)=>a.ex!==ex?'':`<tr class="${a.hit?'new':''}"><td>${link(a.s)}</td><td>${a.up?'rises to':'falls to'} ${a.target}${a.hit?`<br><small>Triggered ${esc(a.hit)}</small>`:''}</td><td data-s="${esc(a.s)}">${coins.get(a.s)?.price??'–'}</td><td><button data-i="${i}">Remove</button></td></tr>`).join('');
+  const ex=$('ex').value, typed=$('pedit')?.value;
+  $('plist').innerHTML=alerts.map((a,i)=>a.ex!==ex?'':`<tr class="${a.hit?'new':''}"><td>${link(a.s)}</td><td>${a===editing?`<input id="pedit" type="number" inputmode="decimal" step="any" min="0" aria-label="New target price" style="width:100%;max-width:140px" value="${esc(typed??a.target)}">`:`${a.up?'rises to':'falls to'} ${a.target}`}${a.hit?`<br><small>Triggered ${esc(a.hit)}</small>`:''}</td><td data-s="${esc(a.s)}">${coins.get(a.s)?.price??'–'}</td><td>${a===editing?`<button data-i="${i}" data-act="save">Save</button> <button data-i="${i}" data-act="cancel">Cancel</button>`:`<button data-i="${i}" data-act="edit">Edit</button> <button data-i="${i}" data-act="remove">Remove</button>`}</td></tr>`).join('');
 }
 function checkPrice(s,price){
   const ex=$('ex').value;
@@ -314,7 +314,19 @@ $('padd').onclick=()=>{
   $('pstatus').textContent=`Alert added for ${s}. Current price is ${c.price}.`;
   $('ptarget').value='';
 };
-$('plist').onclick=e=>{const i=e.target.dataset.i;if(i!==undefined){alerts.splice(+i,1);save();render();sync()}};
+$('plist').onclick=e=>{
+  const {i,act}=e.target.dataset, a=alerts[i];
+  if(!a)return;
+  if(act==='edit'||act==='cancel'){editing=null;render();if(act==='edit'){editing=a;render();$('pedit').focus()}return}
+  if(act==='remove'){alerts.splice(+i,1);editing=null;save();render();sync();return}
+  const target=parseFloat($('pedit').value), price=coins.get(a.s)?.price;
+  if(!price){$('pstatus').textContent=`Waiting for a live price for ${a.s}. Try again in a few seconds.`;return}
+  if(!(target>0)||target===price){$('pstatus').textContent='Enter a target above or below the current price.';return}
+  // new id so the Telegram worker treats this as a fresh alert
+  Object.assign(a,{id:Date.now(),target,up:target>price,hit:undefined});
+  editing=null;save();render();sync();
+  $('pstatus').textContent=`${a.s} alert updated to ${target}. Current price is ${price}.`;
+};
 $('pcoin').onfocus=()=>{$('symbols').innerHTML=[...coins.keys()].sort().map(s=>`<option value="${esc(s)}">`).join('')};
 $('ex').addEventListener('change',render);
 // update only the price cells, so taps on Remove are not lost
