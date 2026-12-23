@@ -54,7 +54,7 @@ td a{display:inline-block;padding:4px 0}
 }
 </style></head><body><main>
 <header><h1>Futures surge scanner</h1><div id="status" role="status">Not connected</div></header>
-<nav><button id="tabSurge" aria-pressed="true">Surge scanner</button><button id="tabDiv" aria-pressed="false">MACD divergence</button></nav>
+<nav><button id="tabSurge" aria-pressed="true">Surge scanner</button><button id="tabDiv" aria-pressed="false">MACD divergence</button><button id="tabPrice" aria-pressed="false">Price alerts</button></nav>
 <div id="surgeView">
 <div class="controls">
 <label>Exchange<select id="ex"><option value="binance">Binance USDⓈ-M</option><option value="mexc">MEXC</option></select></label>
@@ -83,6 +83,15 @@ td a{display:inline-block;padding:4px 0}
 <section><h2 class="up">Bullish divergence</h2><table><thead><tr><th>Coin</th><th>Price</th><th>Candles ago</th></tr></thead><tbody id="bull"></tbody></table></section>
 <section><h2 class="down">Bearish divergence</h2><table><thead><tr><th>Coin</th><th>Price</th><th>Candles ago</th></tr></thead><tbody id="bear"></tbody></table></section>
 </div>
+</div>
+<div id="priceView" hidden>
+<div class="controls">
+<label>Coin<input id="pcoin" list="symbols" placeholder="BTC" autocomplete="off"></label><datalist id="symbols"></datalist>
+<label>Target price (USDT)<input id="ptarget" type="number" inputmode="decimal" step="any" min="0"></label>
+<button id="padd">Add alert</button>
+</div>
+<p id="pstatus" role="status" style="color:var(--muted)">Press Start scanning first, then add a coin and price.</p>
+<section><table><thead><tr><th>Coin</th><th>Alert when</th><th>Price now</th><th></th></tr></thead><tbody id="plist"></tbody></table></section>
 </div>
 </main>
 <script>
@@ -115,6 +124,7 @@ function tick(symbol,price,volume){
   while(c.hist[0][0]<now-WINDOW)c.hist.shift();
   c.low=Math.min(...c.hist.map(h=>h[1]));
   c.change=(price/c.low-1)*100;
+  checkPrice(symbol,price);
   const limit=num('pct',5)||5;
   if(c.change>=limit && volume>=num('vol',0) && now-c.alerted>WINDOW){
     c.alerted=now;addAlert(symbol,c);
@@ -186,11 +196,12 @@ setInterval(()=>{
 const TF={'5m':['Min5',300],'15m':['Min15',900],'1h':['Min60',3600],'4h':['Hour4',14400]};
 let scanning=false, seenDiv=new Set(), run=0;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function show(div){
-  $('surgeView').hidden=div;$('divView').hidden=!div;
-  $('tabSurge').setAttribute('aria-pressed',!div);$('tabDiv').setAttribute('aria-pressed',div);
+function show(tab){
+  for(const [btn,view] of [['tabSurge','surgeView'],['tabDiv','divView'],['tabPrice','priceView']]){
+    $(view).hidden=btn!==tab;$(btn).setAttribute('aria-pressed',btn===tab);
+  }
 }
-$('tabSurge').onclick=()=>show(false);$('tabDiv').onclick=()=>show(true);
+for(const id of ['tabSurge','tabDiv','tabPrice'])$(id).onclick=()=>show(id);
 
 async function candles(ex,s,tf){
   const [mx,sec]=TF[tf], now=Math.floor(Date.now()/1000);
@@ -256,4 +267,42 @@ async function scan(){
 $('scan').onclick=scan;
 setInterval(()=>{if($('auto').checked&&running)scan()},300000);
 $('ex').addEventListener('change',()=>{run++;$('bull').innerHTML=$('bear').innerHTML=''});
+
+// Price alerts
+let alerts=[];
+try{alerts=JSON.parse(localStorage.getItem('priceAlerts'))||[]}catch(e){}
+function save(){try{localStorage.setItem('priceAlerts',JSON.stringify(alerts))}catch(e){}}
+function render(){
+  const ex=$('ex').value;
+  $('plist').innerHTML=alerts.map((a,i)=>a.ex!==ex?'':`<tr class="${a.hit?'new':''}"><td>${link(a.s)}</td><td>${a.up?'rises to':'falls to'} ${a.target}${a.hit?`<br><small>Triggered ${esc(a.hit)}</small>`:''}</td><td data-s="${esc(a.s)}">${coins.get(a.s)?.price??'–'}</td><td><button data-i="${i}">Remove</button></td></tr>`).join('');
+}
+function checkPrice(s,price){
+  const ex=$('ex').value;
+  for(const a of alerts){
+    if(a.hit||a.ex!==ex||a.s!==s||(a.up?price<a.target:price>a.target))continue;
+    a.hit=new Date().toLocaleTimeString();save();render();
+    $('pstatus').textContent=`${s} ${a.up?'rose':'fell'} to ${price} (target ${a.target})`;
+    beep();setTimeout(beep,900);setTimeout(beep,1800);
+    navigator.vibrate?.([500,150,500,150,500]);
+    try{if(window.Notification&&Notification.permission==='granted')new Notification(`${s} hit ${a.target}`)}catch(e){}
+    show('tabPrice');
+  }
+}
+$('padd').onclick=()=>{
+  const ex=$('ex').value, target=parseFloat($('ptarget').value);
+  let s=$('pcoin').value.trim().toUpperCase().replace(/[\/\s_-]/g,'').replace(/USDT$/,'');
+  s+=ex==='binance'?'USDT':'_USDT';
+  const c=coins.get(s);
+  if(!c){$('pstatus').textContent=running?`No live price for ${s} yet. Check the name or wait a few seconds.`:'Press Start scanning first.';return}
+  if(!(target>0)||target===c.price){$('pstatus').textContent='Enter a target above or below the current price.';return}
+  alerts.push({ex,s,target,up:target>c.price});save();render();
+  $('pstatus').textContent=`Alert added for ${s}. Current price is ${c.price}.`;
+  $('ptarget').value='';
+};
+$('plist').onclick=e=>{const i=e.target.dataset.i;if(i!==undefined){alerts.splice(+i,1);save();render()}};
+$('pcoin').onfocus=()=>{$('symbols').innerHTML=[...coins.keys()].sort().map(s=>`<option value="${esc(s)}">`).join('')};
+$('ex').addEventListener('change',render);
+// update only the price cells, so taps on Remove are not lost
+setInterval(()=>{for(const td of $('plist').querySelectorAll('[data-s]'))td.textContent=coins.get(td.dataset.s)?.price??'–'},1000);
+render();
 </script></body></html>
