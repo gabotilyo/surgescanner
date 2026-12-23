@@ -300,6 +300,7 @@ function checkPrice(s,price){
   for(const a of alerts){
     if(a.hit||a.ex!==ex||a.s!==s||(a.up?price<a.target:price>a.target))continue;
     a.hit=new Date().toLocaleTimeString();save();render();
+    if(tg.url)queue=queue.then(()=>call('POST',JSON.stringify({id:a.id,price}))).catch(e=>$('wstatus').textContent='Instant send failed: '+e.message);
     $('pstatus').textContent=`${s} ${a.up?'rose':'fell'} to ${price} (target ${a.target})`;
     beep();setTimeout(beep,900);setTimeout(beep,1800);
     navigator.vibrate?.([500,150,500,150,500]);
