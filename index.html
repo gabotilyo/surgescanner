@@ -4,52 +4,58 @@
 <title>Futures surge scanner</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#0f1723;--panel:#172233;--line:#27354b;--text:#e8eef7;--muted:#8d9cb3;--up:#3ecf8e;--alert:#ffb020}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main{max-width:1040px;margin:auto;padding:24px 16px}
-header,.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
-header{justify-content:space-between;align-items:center}
-h1{font-size:22px;margin:0}h2{font-size:15px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line)}
-#status{color:var(--muted)}
-.controls{margin:20px 0}
-label{display:grid;gap:4px;color:var(--muted);font-size:12px}
-input,select,button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
-input{width:130px}button{cursor:pointer}
-#start{background:var(--alert);border-color:var(--alert);color:#1b1300;font-weight:600}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}
-section{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:65vh}
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131d30;--field:#0e1728;--line:#24324d;--text:#eef3fb;--muted:#93a3bd;--up:#3ddc97;--down:#ff7285;--alert:#ffb52e}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(900px 420px at 50% -120px,#1b2b4b,transparent) no-repeat,var(--bg);color:var(--text);font:14px/1.5 "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:auto;padding:28px 18px 40px}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+h1{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:0}
+h2{font-size:15px;margin:0;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1}
+#status{display:flex;align-items:center;gap:8px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:13px}
+#status::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}
+#status.live{color:var(--text)}#status.live::before{background:var(--up);box-shadow:0 0 0 4px #3ddc9733}
+nav{display:flex;gap:4px;margin-top:20px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:12px}
+input,select,button{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 14px}
+button{cursor:pointer;font-weight:500;background:#1b2942}button:hover{border-color:#47608c}
+:focus-visible{outline:2px solid var(--alert);outline-offset:2px}
+nav button{flex:1;background:none;border:0;color:var(--muted)}
+nav button[aria-pressed=true]{background:#22334f;color:var(--text);box-shadow:inset 0 -2px var(--alert)}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+label{display:grid;gap:5px;color:var(--muted);font-size:12px}
+input{width:150px}
+#start,#scan,#padd{background:var(--alert);border-color:var(--alert);color:#1d1300;font-weight:600}
+button:disabled{opacity:.55;cursor:wait}
+.check{display:flex;align-items:center;gap:8px;padding:9px 0;font-size:13px}.check input{width:18px;height:18px;accent-color:var(--alert)}
+#dstatus,#pstatus{color:var(--muted);margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px;align-items:start}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:auto;max-height:62vh}
 table{width:100%;border-collapse:collapse}
-th,td{padding:8px 16px;text-align:right;border-bottom:1px solid var(--line)}
+th,td{padding:10px 16px;text-align:right;border-bottom:1px solid #24324d99}
 th{color:var(--muted);font-weight:500;font-size:12px}
 th:first-child,td:first-child{text-align:left}
-a{color:inherit;font-weight:600}
-.up{color:var(--up)}
-tr.new{background:#ffb02026;box-shadow:inset 3px 0 var(--alert)}
-.empty{padding:24px 16px;color:var(--muted)}
-nav{display:flex;gap:8px;margin-top:16px;border-bottom:1px solid var(--line)}
-nav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);font-weight:600}
-nav button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--alert)}
-[hidden]{display:none!important}
-#scan{font-weight:600}.down{color:#ff6b7a}
-.check{display:flex;align-items:center;gap:6px;padding:8px 0}.check input{width:auto}
-#dstatus{color:var(--muted);margin:0 0 12px}
+tbody tr:hover{background:#ffffff08}
+a{color:inherit;font-weight:600;text-decoration:none}a:hover{color:var(--alert)}
+.up{color:var(--up)}.down{color:var(--down)}
+td.up{font-weight:600}
+tr.new{background:#ffb52e24;box-shadow:inset 3px 0 var(--alert)}
+.empty{padding:32px 16px;color:var(--muted);text-align:center}
+#divView section:has(tbody:empty)::after,#priceView section:has(tbody:empty)::after,#surgeView section:has(#movers:empty)::after{display:block;padding:32px 16px;text-align:center;color:var(--muted)}
+#divView section:has(tbody:empty)::after{content:"No signals to show."}
+#priceView section:has(tbody:empty)::after{content:"No price alerts yet. Add a coin and target."}
+#surgeView section:has(#movers:empty)::after{content:"Live movers appear here once scanning starts."}
 @media (max-width:600px){
-main{padding:calc(12px + env(safe-area-inset-top)) 10px calc(24px + env(safe-area-inset-bottom))}
-h1{font-size:19px}
-header{gap:4px}#status{font-size:12px;width:100%}
-nav{position:sticky;top:0;z-index:2;background:var(--bg);margin-top:8px}
-nav button{flex:1;min-height:48px;padding:8px 4px}
-.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+main{padding:calc(14px + env(safe-area-inset-top)) 10px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:20px}#status{width:100%;border-radius:10px;font-size:12px}
+nav{position:sticky;top:env(safe-area-inset-top);z-index:3;margin-top:10px}
+nav button{min-height:46px;padding:6px 2px;font-size:13px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;margin:12px 0}
 .controls label{min-width:0}
 input,select,.controls button{width:100%;min-width:0;min-height:46px;font-size:16px}
 .check{grid-column:1/-1;font-size:14px}.check input{width:22px;min-height:22px}
 #scan{grid-column:1/-1}
-.grid{gap:12px}
 section{max-height:55vh}
 th,td{padding:10px 6px;font-size:13px;overflow-wrap:anywhere}
-th:first-child,td:first-child{padding-left:12px}
-td:last-child,th:last-child{padding-right:12px}
+th:first-child,td:first-child{padding-left:12px}td:last-child,th:last-child{padding-right:12px}
 td a{display:inline-block;padding:4px 0}
 }
 </style></head><body><main>
@@ -89,6 +95,12 @@ td a{display:inline-block;padding:4px 0}
 <label>Coin<input id="pcoin" list="symbols" placeholder="BTC" autocomplete="off"></label><datalist id="symbols"></datalist>
 <label>Target price (USDT)<input id="ptarget" type="number" inputmode="decimal" step="any" min="0"></label>
 <button id="padd">Add alert</button>
+</div>
+<div class="controls">
+<label>Telegram worker URL<input id="wurl" type="url" placeholder="https://name.you.workers.dev"></label>
+<label>Secret key<input id="wkey" type="password" autocomplete="off"></label>
+<button id="wsave">Connect Telegram</button>
+<span id="wstatus" role="status" class="check">Not connected</span>
 </div>
 <p id="pstatus" role="status" style="color:var(--muted)">Press Start scanning first, then add a coin and price.</p>
 <section><table><thead><tr><th>Coin</th><th>Alert when</th><th>Price now</th><th></th></tr></thead><tbody id="plist"></tbody></table></section>
@@ -295,14 +307,50 @@ $('padd').onclick=()=>{
   const c=coins.get(s);
   if(!c){$('pstatus').textContent=running?`No live price for ${s} yet. Check the name or wait a few seconds.`:'Press Start scanning first.';return}
   if(!(target>0)||target===c.price){$('pstatus').textContent='Enter a target above or below the current price.';return}
-  alerts.push({ex,s,target,up:target>c.price});save();render();
+  alerts.push({id:Date.now(),ex,s,target,up:target>c.price});save();render();sync();
   $('pstatus').textContent=`Alert added for ${s}. Current price is ${c.price}.`;
   $('ptarget').value='';
 };
-$('plist').onclick=e=>{const i=e.target.dataset.i;if(i!==undefined){alerts.splice(+i,1);save();render()}};
+$('plist').onclick=e=>{const i=e.target.dataset.i;if(i!==undefined){alerts.splice(+i,1);save();render();sync()}};
 $('pcoin').onfocus=()=>{$('symbols').innerHTML=[...coins.keys()].sort().map(s=>`<option value="${esc(s)}">`).join('')};
 $('ex').addEventListener('change',render);
 // update only the price cells, so taps on Remove are not lost
 setInterval(()=>{for(const td of $('plist').querySelectorAll('[data-s]'))td.textContent=coins.get(td.dataset.s)?.price??'–'},1000);
 render();
+
+// status dot turns green while prices are live
+new MutationObserver(()=>$('status').classList.toggle('live',$('status').textContent.startsWith('Live'))).observe($('status'),{childList:true,characterData:true,subtree:true});
+
+// Telegram sync: the worker keeps checking while this app is closed
+let tg={};
+try{tg=JSON.parse(localStorage.getItem('tg'))||{}}catch(e){}
+$('wurl').value=tg.url||'';$('wkey').value=tg.key||'';
+async function call(method,body){
+  const res=await fetch(tg.url,{method,headers:{'x-key':tg.key,'content-type':'application/json'},body,signal:AbortSignal.timeout(15000)});
+  const j=await res.json();
+  if(!res.ok)throw new Error(j.error||res.status);
+  return j;
+}
+let queue=Promise.resolve();
+function sync(){
+  if(!tg.url)return queue;
+  return queue=queue.then(async()=>{
+    try{
+      const list=alerts.map(a=>({id:a.id||(a.id=Date.now()+Math.random()),s:a.s.replace(/_?USDT$/,'_USDT'),target:a.target,up:a.up,hit:!!a.hit}));
+      save();
+      const r=await call('PUT',JSON.stringify(list));
+      $('wstatus').textContent=`Telegram watching ${r.count} alert(s)`;
+    }catch(e){$('wstatus').textContent='Not synced: '+e.message}
+  });
+}
+$('wsave').onclick=async()=>{
+  tg={url:$('wurl').value.trim(),key:$('wkey').value.trim()};
+  $('wstatus').textContent='Testing…';
+  try{
+    await call('POST');
+    try{localStorage.setItem('tg',JSON.stringify(tg))}catch(e){}
+    await sync();
+  }catch(e){$('wstatus').textContent='Failed: '+e.message;tg={}}
+};
+sync();
 </script></body></html>
