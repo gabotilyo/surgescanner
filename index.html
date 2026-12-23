@@ -322,12 +322,13 @@ $('plist').onclick=e=>{
   const {i,act}=e.target.dataset, a=alerts[i];
   if(!a)return;
   if(act==='edit'||act==='cancel'){editing=null;render();if(act==='edit'){editing=a;render();$('pedit').focus()}return}
-  if(act==='remove'){alerts.splice(+i,1);editing=null;save();render();sync();return}
+  if(act==='remove'){forget(a.id);alerts.splice(+i,1);editing=null;save();render();sync();return}
   const target=parseFloat($('pedit').value), price=coins.get(a.s)?.price;
   if(!price){$('pstatus').textContent=`Waiting for a live price for ${a.s}. Try again in a few seconds.`;return}
   if(!(target>0)||target===price){$('pstatus').textContent='Enter a target above or below the current price.';return}
   // new id so the Telegram worker treats this as a fresh alert
-  Object.assign(a,{id:Date.now(),target,up:target>price,hit:undefined});
+  forget(a.id);
+  Object.assign(a,{synced:false,id:Date.now(),target,up:target>price,hit:undefined});
   editing=null;save();render();sync();
   $('pstatus').textContent=`${a.s} alert updated to ${target}. Current price is ${price}.`;
 };
@@ -350,15 +351,35 @@ async function call(method,body){
   if(!res.ok)throw new Error(j.error||res.status);
   return j;
 }
+// alerts are shared between devices through the worker
+let removed=[];
+try{removed=JSON.parse(localStorage.getItem('removedAlerts'))||[]}catch(e){}
+function forget(id){
+  if(id)removed.push(id);
+  try{localStorage.setItem('removedAlerts',JSON.stringify(removed))}catch(e){}
+}
 let queue=Promise.resolve();
 function sync(){
   if(!tg.url)return queue;
   return queue=queue.then(async()=>{
     try{
-      const list=alerts.map(a=>({id:a.id||(a.id=Date.now()+Math.random()),s:a.s.replace(/_?USDT$/,'_USDT'),target:a.target,up:a.up,hit:!!a.hit}));
+      alerts.forEach(a=>a.id=a.id||Date.now()+Math.random());
+      const add=alerts.filter(a=>!a.synced).map(a=>({id:a.id,ex:a.ex,s:a.s.replace(/_?USDT$/,'_USDT'),target:a.target,up:a.up,hit:!!a.hit}));
+      const remove=[...removed], sent=new Set(add.map(a=>a.id)), before=JSON.stringify(alerts);
+      const list=await call('PATCH',JSON.stringify({add,remove}));
+      removed=removed.filter(id=>!remove.includes(id));forget();
+      const mine=new Map(alerts.map(a=>[a.id,a]));
+      const shared=list.filter(r=>!removed.includes(r.id)).map(r=>{
+        const ex=r.ex||'mexc';
+        return {id:r.id,ex,s:ex==='binance'?r.s.replace('_USDT','USDT'):r.s,target:r.target,up:r.up,
+          hit:mine.get(r.id)?.hit||(r.hit?'(sent to Telegram)':undefined),synced:true};
+      });
+      // keep anything added on this device while the request was running
+      alerts=shared.concat(alerts.filter(a=>!a.synced&&!sent.has(a.id)));
+      if(editing)editing=alerts.find(a=>a.id===editing.id)||null;
       save();
-      const r=await call('PUT',JSON.stringify(list));
-      $('wstatus').textContent=`Telegram watching ${r.count} alert(s)`;
+      if(JSON.stringify(alerts)!==before)render();
+      $('wstatus').textContent=`Telegram watching ${list.filter(a=>!a.hit).length} alert(s)`;
     }catch(e){$('wstatus').textContent='Not synced: '+e.message}
   });
 }
@@ -378,6 +399,10 @@ try{
   const soundState=()=>$('soundhint').hidden=audio.state==='running';
   audio.onstatechange=soundState;audio.resume();soundState();
 }catch(e){}
+// pick up changes made on other devices
+$('tabPrice').addEventListener('click',sync);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+setInterval(sync,60000);
 // Start scanning on open. Browsers only allow sound and notification prompts after a tap.
 running=true;$('start').textContent='Stop scanning';connect();
 addEventListener('pointerdown',()=>{
