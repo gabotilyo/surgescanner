@@ -63,11 +63,12 @@ td a{display:inline-block;padding:4px 0}
 <nav><button id="tabSurge" aria-pressed="true">Surge scanner</button><button id="tabDiv" aria-pressed="false">MACD divergence</button><button id="tabPrice" aria-pressed="false">Price alerts</button></nav>
 <div id="surgeView">
 <div class="controls">
-<label>Exchange<select id="ex"><option value="binance">Binance USDⓈ-M</option><option value="mexc">MEXC</option></select></label>
+<label>Exchange<select id="ex" autocomplete="off"><option value="mexc" selected>MEXC</option><option value="binance">Binance USDⓈ-M</option></select></label>
 <label>Surge threshold (%)<input id="pct" type="number" value="5" min="0.5" step="0.5"></label>
 <label>Min 24h volume (USDT)<input id="vol" type="number" value="1000000" min="0" step="100000"></label>
 <button id="start">Start scanning</button>
 <button id="test">Test sound</button>
+<span id="soundhint" class="check" role="status">🔇 Tap anywhere to turn on alert sounds</span>
 </div>
 <div class="grid">
 <section><h2>Surge alerts</h2>
@@ -353,4 +354,12 @@ $('wsave').onclick=async()=>{
   }catch(e){$('wstatus').textContent='Failed: '+e.message;tg={}}
 };
 sync();
+
+// Start scanning on open. Browsers only allow sound and notification prompts after a tap.
+running=true;$('start').textContent='Stop scanning';connect();
+addEventListener('pointerdown',()=>{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  audio.resume().then(()=>$('soundhint').hidden=true);
+  try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
+},{once:true});
 </script></body></html>
