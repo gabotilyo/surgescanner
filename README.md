@@ -1,0 +1,49 @@
+# Futures Surge Scanner
+
+A mobile-friendly web app that watches USDT perpetual futures on MEXC and Binance, with sound and Telegram price alerts. No build step and no exchange API keys.
+
+## Features
+
+- **Surge scanner:** alerts when a coin rises 5% or more (adjustable) above its lowest price of the last 5 minutes, and lists the top movers. Coins below a minimum 24h volume are skipped.
+- **Price alerts:** add, edit and remove target prices. With Telegram connected, alerts are shared across devices and checked while the app is closed.
+- **Golden cross:** finds coins whose 50 SMA is still below the 200 SMA but closing in, on 15m, 1h, 4h or 1d candles.
+- Starts scanning **MEXC** when opened. Binance can be selected at any time.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `index.html` | The app |
+| `manifest.json`, `icon-192.png`, `icon-512.png` | Install to home screen |
+| `telegram-worker.js` | Cloudflare Worker for Telegram alerts and sync |
+
+## Run it
+
+1. Upload the files to this repository.
+2. Go to **Settings → Pages**, choose **Deploy from a branch**, then `main`.
+3. Open `https://<username>.github.io/<repository>/`.
+
+On Android, use Chrome's **⋮ → Add to Home screen**.
+
+## Telegram alerts (optional)
+
+1. Create a bot with **@BotFather**, send it a message, then find your chat ID at `https://api.telegram.org/bot<TOKEN>/getUpdates`.
+2. Create a Cloudflare Worker, paste in `telegram-worker.js` and deploy.
+3. Add the secrets `TG_TOKEN`, `TG_CHAT` and `KEY` (a long random password you make up).
+4. Create a KV namespace and bind it as `ALERTS`.
+5. Add the Cron Trigger `* * * * *`.
+6. In the app, open **Price alerts**, enter the Worker URL and `KEY`, and tap **Connect Telegram**.
+
+**Never commit your bot token or `KEY` to this repository.**
+
+## Limitations
+
+- Surge and golden cross scanning only run while the app is open. Telegram covers price alerts only.
+- With the app closed, Telegram alerts use MEXC prices, including alerts added on Binance. Checks run every 10 to 60 seconds depending on the number of coins, and new alerts can take a minute or two to be picked up.
+- Up to 40 price alerts.
+- Browsers may require one tap before playing sound, and may pause the app when the phone is locked.
+- Surge history starts when the app opens.
+
+## Disclaimer
+
+For information only, not financial advice. Alerts can be late, wrong or missed, so use your exchange's stop-loss orders. Exchange access and futures trading are restricted in some countries, including the Philippines. Check what you can legally use.
