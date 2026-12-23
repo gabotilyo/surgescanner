@@ -27,10 +27,10 @@ nav button[aria-pressed=true]{background:#22334f;color:var(--text);box-shadow:in
 .controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
 label{display:grid;gap:5px;color:var(--muted);font-size:12px}
 input{width:150px}
-#start,#scan,#padd{background:var(--alert);border-color:var(--alert);color:#1d1300;font-weight:600}
+#start,#padd{background:var(--alert);border-color:var(--alert);color:#1d1300;font-weight:600}
 button:disabled{opacity:.55;cursor:wait}
 .check{display:flex;align-items:center;gap:8px;padding:9px 0;font-size:13px}.check input{width:18px;height:18px;accent-color:var(--alert)}
-#dstatus,#pstatus{color:var(--muted);margin:0 0 12px}
+#pstatus{color:var(--muted);margin:0 0 12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px;align-items:start}
 section{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:auto;max-height:62vh}
 table{width:100%;border-collapse:collapse}
@@ -43,8 +43,7 @@ a{color:inherit;font-weight:600;text-decoration:none}a:hover{color:var(--alert)}
 td.up{font-weight:600}
 tr.new{background:#ffb52e24;box-shadow:inset 3px 0 var(--alert)}
 .empty{padding:32px 16px;color:var(--muted);text-align:center}
-#divView section:has(tbody:empty)::after,#priceView section:has(tbody:empty)::after,#surgeView section:has(#movers:empty)::after{display:block;padding:32px 16px;text-align:center;color:var(--muted)}
-#divView section:has(tbody:empty)::after{content:"No signals to show."}
+#priceView section:has(tbody:empty)::after,#surgeView section:has(#movers:empty)::after{display:block;padding:32px 16px;text-align:center;color:var(--muted)}
 #priceView section:has(tbody:empty)::after{content:"No price alerts yet. Add a coin and target."}
 #surgeView section:has(#movers:empty)::after{content:"Live movers appear here once scanning starts."}
 @media (max-width:600px){
@@ -56,7 +55,6 @@ nav button{min-height:46px;padding:6px 2px;font-size:13px}
 .controls label{min-width:0}
 input,select,.controls button{width:100%;min-width:0;min-height:46px;font-size:16px}
 .check{grid-column:1/-1;font-size:14px}.check input{width:22px;min-height:22px}
-#scan{grid-column:1/-1}
 section{max-height:55vh}
 th,td{padding:10px 6px;font-size:13px;overflow-wrap:anywhere}
 th:first-child,td:first-child{padding-left:12px}td:last-child,th:last-child{padding-right:12px}
@@ -66,7 +64,7 @@ h1{display:flex;align-items:center;gap:12px}h1 img{border-radius:50%;flex:none}
 @media (max-width:600px){h1 img{width:44px;height:44px}}
 </style></head><body><main>
 <header><h1><img src="icon-192.png?v=2" alt="" width="56" height="56">Futures surge scanner</h1><div id="status" role="status">Not connected</div></header>
-<nav><button id="tabSurge" aria-pressed="true">Surge scanner</button><button id="tabDiv" aria-pressed="false">MACD divergence</button><button id="tabPrice" aria-pressed="false">Price alerts</button></nav>
+<nav><button id="tabSurge" aria-pressed="true">Surge scanner</button><button id="tabPrice" aria-pressed="false">Price alerts</button></nav>
 <div id="surgeView">
 <div class="controls">
 <label>Exchange<select id="ex" autocomplete="off"><option value="mexc" selected>MEXC</option><option value="binance">Binance USDⓈ-M</option></select></label>
@@ -82,19 +80,6 @@ h1{display:flex;align-items:center;gap:12px}h1 img{border-radius:50%;flex:none}
 <div class="empty" id="none">No surges yet. Press Start scanning and keep this tab open.</div></section>
 <section><h2>Top movers, last 5 minutes</h2>
 <table><thead><tr><th>Coin</th><th>Price</th><th>5m low</th><th>Up from low</th></tr></thead><tbody id="movers"></tbody></table></section>
-</div>
-</div>
-<div id="divView" hidden>
-<div class="controls">
-<label>Timeframe<select id="tf"><option value="5m">5 minutes</option><option value="15m" selected>15 minutes</option><option value="1h">1 hour</option><option value="4h">4 hours</option></select></label>
-<label>Coins to scan (by volume)<select id="count"><option>50</option><option selected>100</option><option>200</option></select></label>
-<label class="check"><input id="auto" type="checkbox">Rescan every 5 minutes</label>
-<button id="scan">Scan now</button>
-</div>
-<p id="dstatus" role="status">Start the surge scanner first so the coin list can load, then press Scan now.</p>
-<div class="grid">
-<section><h2 class="up">Bullish divergence</h2><table><thead><tr><th>Coin</th><th>Price</th><th>Candles ago</th></tr></thead><tbody id="bull"></tbody></table></section>
-<section><h2 class="down">Bearish divergence</h2><table><thead><tr><th>Coin</th><th>Price</th><th>Candles ago</th></tr></thead><tbody id="bear"></tbody></table></section>
 </div>
 </div>
 <div id="priceView" hidden>
@@ -211,81 +196,13 @@ setInterval(()=>{
   $('movers').innerHTML=list.slice(0,15).map(([s,c])=>`<tr><td>${link(s)}</td><td>${c.price}</td><td>${c.low}</td><td class="up">+${c.change.toFixed(2)}%</td></tr>`).join('');
 },1000);
 
-// MACD divergence
-const TF={'5m':['Min5',300],'15m':['Min15',900],'1h':['Min60',3600],'4h':['Hour4',14400]};
-let scanning=false, seenDiv=new Set(), run=0;
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// tabs
 function show(tab){
-  for(const [btn,view] of [['tabSurge','surgeView'],['tabDiv','divView'],['tabPrice','priceView']]){
+  for(const [btn,view] of [['tabSurge','surgeView'],['tabPrice','priceView']]){
     $(view).hidden=btn!==tab;$(btn).setAttribute('aria-pressed',btn===tab);
   }
 }
-for(const id of ['tabSurge','tabDiv','tabPrice'])$(id).onclick=()=>show(id);
-
-async function candles(ex,s,tf){
-  const [mx,sec]=TF[tf], now=Math.floor(Date.now()/1000);
-  const url=ex==='binance'?`https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(s)}&interval=${tf}&limit=200`
-    :`https://contract.mexc.com/api/v1/contract/kline/${encodeURIComponent(s)}?interval=${mx}&start=${now-sec*200}&end=${now}`;
-  const res=await fetch(url,{signal:AbortSignal.timeout(10000)});
-  if(res.status===429||res.status===418)throw new Error('limit');
-  if(!res.ok)throw new Error('http');
-  const j=await res.json();
-  const rows=ex==='binance'?j.map(k=>({t:k[0]/1000,h:+k[2],l:+k[3],c:+k[4]}))
-    :j.data.time.map((t,i)=>({t,h:+j.data.high[i],l:+j.data.low[i],c:+j.data.close[i]}));
-  return rows.filter(r=>r.t+sec<=now); // closed candles only
-}
-function ema(v,n){const k=2/(n+1);let e=v[0];return v.map(x=>e=x*k+e*(1-k))}
-// dir: 1 = bullish (swing lows), -1 = bearish (swing highs)
-function divergence(rows,macd,dir){
-  const price=rows.map(r=>dir===1?r.l:-r.h), m=macd.map(x=>x*dir), piv=[];
-  for(let i=35;i<rows.length-3;i++){
-    const near=price.slice(i-3,i+4);
-    if(price[i]===Math.min(...near)&&(!piv.length||i-piv[piv.length-1]>3))piv.push(i);
-  }
-  if(piv.length<2)return null;
-  const [a,b]=piv.slice(-2), age=rows.length-1-b;
-  if(age>8||b-a<5||b-a>60)return null;
-  // later bars must not have broken the second swing
-  if(price.slice(b+1).some(p=>p<price[b]))return null;
-  return price[b]<price[a]&&m[b]>m[a]&&m[a]<0&&m[b]<0?{age,time:rows[b].t}:null;
-}
-
-async function scan(){
-  if(scanning)return;
-  const ex=$('ex').value, tf=$('tf').value, id=++run;
-  const list=[...coins].sort((a,b)=>b[1].volume-a[1].volume).slice(0,+$('count').value).map(x=>x[0]);
-  if(!list.length){$('dstatus').textContent='No coin list yet. Start the surge scanner, wait a few seconds, then scan.';return}
-  scanning=true;$('scan').disabled=true;$('bull').innerHTML=$('bear').innerHTML='';
-  let done=0,failed=0,found=0,fresh=0,note='';
-  for(const s of list){
-    if(id!==run||ex!==$('ex').value||tf!==$('tf').value){note='Scan cancelled because settings changed.';break}
-    try{
-      const rows=await candles(ex,s,tf);
-      if(rows.length>=80){
-        const c=rows.map(r=>r.c), slow=ema(c,26), macd=ema(c,12).map((v,i)=>v-slow[i]);
-        for(const [dir,box] of [[1,'bull'],[-1,'bear']]){
-          const d=divergence(rows,macd,dir);
-          if(!d)continue;
-          const key=[ex,tf,s,dir,d.time].join();
-          if(!seenDiv.has(key)){seenDiv.add(key);fresh++}
-          found++;
-          $(box).insertAdjacentHTML('beforeend',`<tr><td>${link(s)}</td><td>${c[c.length-1]}</td><td>${d.age}</td></tr>`);
-        }
-      }
-    }catch(e){
-      if(e.message==='limit'){note='The exchange rate limit was hit. Wait a few minutes before scanning again.';break}
-      if(++failed>=5&&failed===done+1){note='Could not load candle history from this exchange in the browser. Try Binance.';break}
-    }
-    done++;$('dstatus').textContent=`Scanning ${done} of ${list.length}…`;
-    await sleep(ex==='binance'?120:220);
-  }
-  $('dstatus').textContent=note||`${found} found on ${tf} at ${new Date().toLocaleTimeString()}${failed?`, ${failed} coins failed to load`:''}`;
-  if(fresh&&$('auto').checked)beep();
-  scanning=false;$('scan').disabled=false;
-}
-$('scan').onclick=scan;
-setInterval(()=>{if($('auto').checked&&running)scan()},300000);
-$('ex').addEventListener('change',()=>{run++;$('bull').innerHTML=$('bear').innerHTML=''});
+for(const id of ['tabSurge','tabPrice'])$(id).onclick=()=>show(id);
 
 // Price alerts
 let alerts=[], editing=null;
