@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Futures surge scanner</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f1723;--panel:#172233;--line:#27354b;--text:#e8eef7;--muted:#8d9cb3;--up:#3ecf8e;--alert:#ffb020}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1040px;margin:auto;padding:24px 16px}
+header,.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+header{justify-content:space-between;align-items:center}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line)}
+#status{color:var(--muted)}
+.controls{margin:20px 0}
+label{display:grid;gap:4px;color:var(--muted);font-size:12px}
+input,select,button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+input{width:130px}button{cursor:pointer}
+#start{background:var(--alert);border-color:var(--alert);color:#1b1300;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:65vh}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 16px;text-align:right;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500;font-size:12px}
+th:first-child,td:first-child{text-align:left}
+a{color:inherit;font-weight:600}
+.up{color:var(--up)}
+tr.new{background:#ffb02026;box-shadow:inset 3px 0 var(--alert)}
+.empty{padding:24px 16px;color:var(--muted)}
+nav{display:flex;gap:8px;margin-top:16px;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);font-weight:600}
+nav button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--alert)}
+[hidden]{display:none!important}
+#scan{font-weight:600}.down{color:#ff6b7a}
+.check{display:flex;align-items:center;gap:6px;padding:8px 0}.check input{width:auto}
+#dstatus{color:var(--muted);margin:0 0 12px}
+</style></head><body><main>
+<header><h1>Futures surge scanner</h1><div id="status" role="status">Not connected</div></header>
+<nav><button id="tabSurge" aria-pressed="true">Surge scanner</button><button id="tabDiv" aria-pressed="false">MACD divergence</button></nav>
+<div id="surgeView">
+<div class="controls">
+<label>Exchange<select id="ex"><option value="binance">Binance USDⓈ-M</option><option value="mexc">MEXC</option></select></label>
+<label>Surge threshold (%)<input id="pct" type="number" value="5" min="0.5" step="0.5"></label>
+<label>Min 24h volume (USDT)<input id="vol" type="number" value="1000000" min="0" step="100000"></label>
+<button id="start">Start scanning</button>
+<button id="test">Test sound</button>
+</div>
+<div class="grid">
+<section><h2>Surge alerts</h2>
+<table><thead><tr><th>Coin</th><th>Time</th><th>Price at alert</th><th>Surge</th></tr></thead><tbody id="alerts"></tbody></table>
+<div class="empty" id="none">No surges yet. Press Start scanning and keep this tab open.</div></section>
+<section><h2>Top movers, last 5 minutes</h2>
+<table><thead><tr><th>Coin</th><th>Price</th><th>5m low</th><th>Up from low</th></tr></thead><tbody id="movers"></tbody></table></section>
+</div>
+</div>
+<div id="divView" hidden>
+<div class="controls">
+<label>Timeframe<select id="tf"><option value="5m">5 minutes</option><option value="15m" selected>15 minutes</option><option value="1h">1 hour</option><option value="4h">4 hours</option></select></label>
+<label>Coins to scan (by volume)<select id="count"><option>50</option><option selected>100</option><option>200</option></select></label>
+<label class="check"><input id="auto" type="checkbox">Rescan every 5 minutes</label>
+<button id="scan">Scan now</button>
+</div>
+<p id="dstatus" role="status">Start the surge scanner first so the coin list can load, then press Scan now.</p>
+<div class="grid">
+<section><h2 class="up">Bullish divergence</h2><table><thead><tr><th>Coin</th><th>Price</th><th>Candles ago</th></tr></thead><tbody id="bull"></tbody></table></section>
+<section><h2 class="down">Bearish divergence</h2><table><thead><tr><th>Coin</th><th>Price</th><th>Candles ago</th></tr></thead><tbody id="bear"></tbody></table></section>
+</div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id), WINDOW=300000;
+let ws, ping, retry, audio, lastMsg=0, running=false;
+let coins=new Map();
+const num=(id,d)=>{const v=parseFloat($(id).value);return v>=0?v:d};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const link=s=>{const url=$('ex').value==='binance'?'https://www.binance.com/en/futures/'+encodeURIComponent(s):'https://www.mexc.com/futures/'+encodeURIComponent(s);
+  return `<a href="${url}" target="_blank" rel="noopener">${esc(s)}</a>`};
+
+function beep(){
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  audio.resume();
+  [0,.25,.5].forEach(t=>{
+    const o=audio.createOscillator(),g=audio.createGain(),at=audio.currentTime+t;
+    o.type='square';o.frequency.value=t===.25?1320:988;
+    g.gain.setValueAtTime(.25,at);g.gain.exponentialRampToValueAtTime(.001,at+.2);
+    o.connect(g).connect(audio.destination);o.start(at);o.stop(at+.2);
+  });
+}
+
+function tick(symbol,price,volume){
+  if(!(price>0))return;
+  const now=Date.now();
+  let c=coins.get(symbol);
+  if(!c)coins.set(symbol,c={hist:[],alerted:0});
+  c.price=price;c.volume=volume;c.seen=now;
+  c.hist.push([now,price]);
+  while(c.hist[0][0]<now-WINDOW)c.hist.shift();
+  c.low=Math.min(...c.hist.map(h=>h[1]));
+  c.change=(price/c.low-1)*100;
+  const limit=num('pct',5)||5;
+  if(c.change>=limit && volume>=num('vol',0) && now-c.alerted>WINDOW){
+    c.alerted=now;addAlert(symbol,c);
+  }
+}
+
+function addAlert(s,c){
+  $('none').hidden=true;
+  const tr=document.createElement('tr');tr.className='new';
+  tr.innerHTML=`<td>${link(s)}</td><td>${new Date().toLocaleTimeString()}</td><td>${c.price}</td><td class="up">+${c.change.toFixed(2)}%</td>`;
+  $('alerts').prepend(tr);
+  setTimeout(()=>tr.className='',20000);
+  while($('alerts').children.length>100)$('alerts').lastChild.remove();
+  beep();
+  try{if(window.Notification&&Notification.permission==='granted')new Notification(`${s} +${c.change.toFixed(2)}%`,{body:'Surge within 5 minutes'})}catch(e){} // Android Chrome throws here
+  navigator.vibrate?.([300,100,300]);
+}
+
+function connect(){
+  const binance=$('ex').value==='binance';
+  $('status').textContent='Connecting…';
+  ws=new WebSocket(binance?'wss://fstream.binance.com/market/ws/!miniTicker@arr':'wss://contract.mexc.com/edge');
+  lastMsg=Date.now();
+  ws.onopen=()=>{
+    if(binance)return;
+    ws.send(JSON.stringify({method:'sub.tickers',param:{},gzip:false}));
+    ping=setInterval(()=>ws.readyState===1&&ws.send('{"method":"ping"}'),15000);
+  };
+  ws.onmessage=e=>{
+    let m;try{m=JSON.parse(e.data)}catch{return}
+    if(binance&&Array.isArray(m))m.forEach(t=>t.s.endsWith('USDT')&&tick(t.s,+t.c,+t.q));
+    else if(!binance&&m.channel==='push.tickers')m.data.forEach(t=>t.symbol.endsWith('_USDT')&&tick(t.symbol,+t.lastPrice,+(t.amount24??Infinity)));
+    else return;
+    lastMsg=Date.now();
+  };
+  ws.onclose=()=>{
+    clearInterval(ping);
+    if(running){$('status').textContent='Disconnected. Retrying… (if this persists, the exchange may be blocked on your network)';retry=setTimeout(connect,3000)}
+  };
+}
+
+function stop(){
+  running=false;clearTimeout(retry);clearInterval(ping);
+  if(ws){ws.onclose=ws.onmessage=null;ws.close()}
+  coins=new Map();$('movers').innerHTML='';
+  $('start').textContent='Start scanning';$('status').textContent='Not connected';
+}
+
+$('start').onclick=()=>{
+  if(running)return stop();
+  running=true;$('start').textContent='Stop scanning';
+  beep();
+  if(window.Notification&&Notification.permission==='default')Notification.requestPermission();
+  connect();
+};
+$('test').onclick=beep;
+$('ex').onchange=()=>{const was=running;stop();$('alerts').innerHTML='';$('none').hidden=false;if(was)$('start').click()};
+
+setInterval(()=>{
+  if(!running||ws.readyState!==1)return;
+  const now=Date.now();
+  if(now-lastMsg>20000){ws.close();return}
+  const list=[...coins].filter(([,c])=>now-c.seen<60000&&c.volume>=num('vol',0)).sort((a,b)=>b[1].change-a[1].change);
+  $('status').textContent=coins.size?`Live: watching ${list.length} coins`:'Connected, waiting for prices…';
+  $('movers').innerHTML=list.slice(0,15).map(([s,c])=>`<tr><td>${link(s)}</td><td>${c.price}</td><td>${c.low}</td><td class="up">+${c.change.toFixed(2)}%</td></tr>`).join('');
+},1000);
+
+// MACD divergence
+const TF={'5m':['Min5',300],'15m':['Min15',900],'1h':['Min60',3600],'4h':['Hour4',14400]};
+let scanning=false, seenDiv=new Set(), run=0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function show(div){
+  $('surgeView').hidden=div;$('divView').hidden=!div;
+  $('tabSurge').setAttribute('aria-pressed',!div);$('tabDiv').setAttribute('aria-pressed',div);
+}
+$('tabSurge').onclick=()=>show(false);$('tabDiv').onclick=()=>show(true);
+
+async function candles(ex,s,tf){
+  const [mx,sec]=TF[tf], now=Math.floor(Date.now()/1000);
+  const url=ex==='binance'?`https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(s)}&interval=${tf}&limit=200`
+    :`https://contract.mexc.com/api/v1/contract/kline/${encodeURIComponent(s)}?interval=${mx}&start=${now-sec*200}&end=${now}`;
+  const res=await fetch(url,{signal:AbortSignal.timeout(10000)});
+  if(res.status===429||res.status===418)throw new Error('limit');
+  if(!res.ok)throw new Error('http');
+  const j=await res.json();
+  const rows=ex==='binance'?j.map(k=>({t:k[0]/1000,h:+k[2],l:+k[3],c:+k[4]}))
+    :j.data.time.map((t,i)=>({t,h:+j.data.high[i],l:+j.data.low[i],c:+j.data.close[i]}));
+  return rows.filter(r=>r.t+sec<=now); // closed candles only
+}
+function ema(v,n){const k=2/(n+1);let e=v[0];return v.map(x=>e=x*k+e*(1-k))}
+// dir: 1 = bullish (swing lows), -1 = bearish (swing highs)
+function divergence(rows,macd,dir){
+  const price=rows.map(r=>dir===1?r.l:-r.h), m=macd.map(x=>x*dir), piv=[];
+  for(let i=35;i<rows.length-3;i++){
+    const near=price.slice(i-3,i+4);
+    if(price[i]===Math.min(...near)&&(!piv.length||i-piv[piv.length-1]>3))piv.push(i);
+  }
+  if(piv.length<2)return null;
+  const [a,b]=piv.slice(-2), age=rows.length-1-b;
+  if(age>8||b-a<5||b-a>60)return null;
+  // later bars must not have broken the second swing
+  if(price.slice(b+1).some(p=>p<price[b]))return null;
+  return price[b]<price[a]&&m[b]>m[a]&&m[a]<0&&m[b]<0?{age,time:rows[b].t}:null;
+}
+
+async function scan(){
+  if(scanning)return;
+  const ex=$('ex').value, tf=$('tf').value, id=++run;
+  const list=[...coins].sort((a,b)=>b[1].volume-a[1].volume).slice(0,+$('count').value).map(x=>x[0]);
+  if(!list.length){$('dstatus').textContent='No coin list yet. Start the surge scanner, wait a few seconds, then scan.';return}
+  scanning=true;$('scan').disabled=true;$('bull').innerHTML=$('bear').innerHTML='';
+  let done=0,failed=0,found=0,fresh=0,note='';
+  for(const s of list){
+    if(id!==run||ex!==$('ex').value||tf!==$('tf').value){note='Scan cancelled because settings changed.';break}
+    try{
+      const rows=await candles(ex,s,tf);
+      if(rows.length>=80){
+        const c=rows.map(r=>r.c), slow=ema(c,26), macd=ema(c,12).map((v,i)=>v-slow[i]);
+        for(const [dir,box] of [[1,'bull'],[-1,'bear']]){
+          const d=divergence(rows,macd,dir);
+          if(!d)continue;
+          const key=[ex,tf,s,dir,d.time].join();
+          if(!seenDiv.has(key)){seenDiv.add(key);fresh++}
+          found++;
+          $(box).insertAdjacentHTML('beforeend',`<tr><td>${link(s)}</td><td>${c[c.length-1]}</td><td>${d.age}</td></tr>`);
+        }
+      }
+    }catch(e){
+      if(e.message==='limit'){note='The exchange rate limit was hit. Wait a few minutes before scanning again.';break}
+      if(++failed>=5&&failed===done+1){note='Could not load candle history from this exchange in the browser. Try Binance.';break}
+    }
+    done++;$('dstatus').textContent=`Scanning ${done} of ${list.length}…`;
+    await sleep(ex==='binance'?120:220);
+  }
+  $('dstatus').textContent=note||`${found} found on ${tf} at ${new Date().toLocaleTimeString()}${failed?`, ${failed} coins failed to load`:''}`;
+  if(fresh&&$('auto').checked)beep();
+  scanning=false;$('scan').disabled=false;
+}
+$('scan').onclick=scan;
+setInterval(()=>{if($('auto').checked&&running)scan()},300000);
+$('ex').addEventListener('change',()=>{run++;$('bull').innerHTML=$('bear').innerHTML=''});
+</script></body></html>
