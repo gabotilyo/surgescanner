@@ -91,6 +91,7 @@ th:first-child,td:first-child{padding-left:12px}td:last-child,th:last-child{padd
 <div id="priceView" hidden>
 <div class="controls">
 <label>Coin<input id="pcoin" list="symbols" placeholder="BTC" autocomplete="off"></label><datalist id="symbols"></datalist>
+<label>Alert name (optional)<input id="pname" maxlength="30" placeholder="Breakout entry" autocomplete="off"></label>
 <label>Target price (USDT)<input id="ptarget" type="number" inputmode="decimal" step="any" min="0"></label>
 <button id="padd">Add alert</button>
 </div>
@@ -225,8 +226,8 @@ let alerts=[], editing=null;
 try{alerts=JSON.parse(localStorage.getItem('priceAlerts'))||[]}catch(e){}
 function save(){try{localStorage.setItem('priceAlerts',JSON.stringify(alerts))}catch(e){}}
 function render(){
-  const ex=$('ex').value, typed=$('pedit')?.value;
-  $('plist').innerHTML=alerts.map((a,i)=>a.ex!==ex?'':`<tr class="${a.hit?'new':''}"><td>${link(a.s)}</td><td>${a===editing?`<input id="pedit" type="number" inputmode="decimal" step="any" min="0" aria-label="New target price" style="width:100%;max-width:140px" value="${esc(typed??a.target)}">`:`${a.up?'rises to':'falls to'} ${a.target}`}${a.hit?`<br><small>Triggered ${esc(a.hit)}</small>`:''}</td><td data-s="${esc(a.s)}">${coins.get(a.s)?.price??'–'}</td><td>${a===editing?`<button data-i="${i}" data-act="save">Save</button> <button data-i="${i}" data-act="cancel">Cancel</button>`:`<button data-i="${i}" data-act="edit">Edit</button> <button data-i="${i}" data-act="remove">Remove</button>`}</td></tr>`).join('');
+  const ex=$('ex').value, typed=$('pedit')?.value, typedName=$('pname_edit')?.value;
+  $('plist').innerHTML=alerts.map((a,i)=>a.ex!==ex?'':`<tr class="${a.hit?'new':''}"><td>${link(a.s)}${a===editing?`<br><input id="pname_edit" maxlength="30" aria-label="Alert name" placeholder="Alert name" style="max-width:140px" value="${esc(typedName??a.name??'')}">`:a.name?` <small>· ${esc(a.name)}</small>`:''}</td><td>${a===editing?`<input id="pedit" type="number" inputmode="decimal" step="any" min="0" aria-label="New target price" style="width:100%;max-width:140px" value="${esc(typed??a.target)}">`:`${a.up?'rises to':'falls to'} ${a.target}`}${a.hit?`<br><small>Triggered ${esc(a.hit)}</small>`:''}</td><td data-s="${esc(a.s)}">${coins.get(a.s)?.price??'–'}</td><td>${a===editing?`<button data-i="${i}" data-act="save">Save</button> <button data-i="${i}" data-act="cancel">Cancel</button>`:`<button data-i="${i}" data-act="edit">Edit</button> <button data-i="${i}" data-act="remove">Remove</button>`}</td></tr>`).join('');
 }
 function checkPrice(s,price){
   const ex=$('ex').value;
@@ -234,7 +235,7 @@ function checkPrice(s,price){
     if(a.hit||a.ex!==ex||a.s!==s||(a.up?price<a.target:price>a.target))continue;
     a.hit=new Date().toLocaleTimeString();save();render();
     if(tg.url)queue=queue.then(()=>call('POST',JSON.stringify({id:a.id,price}))).catch(e=>$('wstatus').textContent='Instant send failed: '+e.message);
-    $('pstatus').textContent=`${s} ${a.up?'rose':'fell'} to ${price} (target ${a.target})`;
+    $('pstatus').textContent=`${a.name?a.name+': ':''}${s} ${a.up?'rose':'fell'} to ${price} (target ${a.target})`;
     beep();setTimeout(beep,900);setTimeout(beep,1800);
     navigator.vibrate?.([500,150,500,150,500]);
     try{if(window.Notification&&Notification.permission==='granted')new Notification(`${s} hit ${a.target}`)}catch(e){}
@@ -248,9 +249,9 @@ $('padd').onclick=()=>{
   const c=coins.get(s);
   if(!c){$('pstatus').textContent=running?`No live price for ${s} yet. Check the name or wait a few seconds.`:'Press Start scanning first.';return}
   if(!(target>0)||target===c.price){$('pstatus').textContent='Enter a target above or below the current price.';return}
-  alerts.push({id:Date.now(),ex,s,target,up:target>c.price});save();render();sync();
+  alerts.push({id:Date.now(),name:$('pname').value.trim(),ex,s,target,up:target>c.price});save();render();sync();
   $('pstatus').textContent=`Alert added for ${s}. Current price is ${c.price}.`;
-  $('ptarget').value='';
+  $('ptarget').value=$('pname').value='';
 };
 $('plist').onclick=e=>{
   const {i,act}=e.target.dataset, a=alerts[i];
@@ -259,10 +260,11 @@ $('plist').onclick=e=>{
   if(act==='remove'){forget(a.id);alerts.splice(+i,1);editing=null;save();render();sync();return}
   const target=parseFloat($('pedit').value), price=coins.get(a.s)?.price;
   if(!price){$('pstatus').textContent=`Waiting for a live price for ${a.s}. Try again in a few seconds.`;return}
-  if(!(target>0)||target===price){$('pstatus').textContent='Enter a target above or below the current price.';return}
+  const same=target===a.target;
+  if(!(target>0)||(!same&&target===price)){$('pstatus').textContent='Enter a target above or below the current price.';return}
   // new id so the Telegram worker treats this as a fresh alert
   forget(a.id);
-  Object.assign(a,{synced:false,id:Date.now(),target,up:target>price,hit:undefined});
+  Object.assign(a,{synced:false,id:Date.now(),name:$('pname_edit').value.trim()},same?{}:{target,up:target>price,hit:undefined}); // renaming alone keeps the alert's state
   editing=null;save();render();sync();
   $('pstatus').textContent=`${a.s} alert updated to ${target}. Current price is ${price}.`;
 };
@@ -298,14 +300,14 @@ function sync(){
   return queue=queue.then(async()=>{
     try{
       alerts.forEach(a=>a.id=a.id||Date.now()+Math.random());
-      const add=alerts.filter(a=>!a.synced).map(a=>({id:a.id,ex:a.ex,s:a.s.replace(/_?USDT$/,'_USDT'),target:a.target,up:a.up,hit:!!a.hit}));
+      const add=alerts.filter(a=>!a.synced).map(a=>({id:a.id,name:a.name,ex:a.ex,s:a.s.replace(/_?USDT$/,'_USDT'),target:a.target,up:a.up,hit:!!a.hit}));
       const remove=[...removed], sent=new Set(add.map(a=>a.id)), before=JSON.stringify(alerts);
       const list=await call('PATCH',JSON.stringify({add,remove}));
       removed=removed.filter(id=>!remove.includes(id));forget();
       const mine=new Map(alerts.map(a=>[a.id,a]));
       const shared=list.filter(r=>!removed.includes(r.id)).map(r=>{
         const ex=r.ex||'mexc';
-        return {id:r.id,ex,s:ex==='binance'?r.s.replace('_USDT','USDT'):r.s,target:r.target,up:r.up,
+        return {id:r.id,name:r.name,ex,s:ex==='binance'?r.s.replace('_USDT','USDT'):r.s,target:r.target,up:r.up,
           hit:mine.get(r.id)?.hit||(r.hit?'(sent to Telegram)':undefined),synced:true};
       });
       // keep anything added on this device while the request was running
