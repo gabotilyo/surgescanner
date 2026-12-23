@@ -83,7 +83,7 @@ nav{grid-template-columns:repeat(4,1fr)}
 <label>Surge threshold (%)<input id="pct" type="number" value="5" min="0.5" step="0.5"></label>
 <label>Min 24h volume (USDT)<input id="vol" type="number" value="1000000" min="0" step="100000"></label>
 <button id="start">Start scanning</button>
-<button id="test">Test sound</button>
+<button id="test">Test surge sound</button>
 <span id="soundhint" class="check" role="status">🔇 Tap anywhere to turn on alert sounds</span>
 </div>
 <div class="grid">
@@ -100,6 +100,7 @@ nav{grid-template-columns:repeat(4,1fr)}
 <label>Alert name (optional)<input id="pname" maxlength="30" placeholder="Breakout entry" autocomplete="off"></label>
 <label>Target price (USDT)<input id="ptarget" type="number" inputmode="decimal" step="any" min="0"></label>
 <button id="padd">Add alert</button>
+<button id="ptest">Test price sound</button>
 </div>
 <div class="controls">
 <label>Telegram worker URL<input id="wurl" type="url" placeholder="https://name.you.workers.dev"></label>
@@ -140,6 +141,17 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const link=s=>{const url=$('ex').value==='binance'?'https://www.binance.com/en/futures/'+encodeURIComponent(s):'https://www.mexc.com/futures/'+encodeURIComponent(s);
   return `<a href="${url}" target="_blank" rel="noopener">${esc(s)}</a>`};
 
+// price alerts: a rising chime repeated for about 5 seconds (surges use the short beeps)
+function chime(){
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  audio.resume();
+  for(let r=0;r<4;r++)[523,659,784,1047].forEach((f,i)=>{
+    const o=audio.createOscillator(),g=audio.createGain(),at=audio.currentTime+r*1.3+i*.22,len=i===3?.55:.25;
+    o.type='triangle';o.frequency.value=f;
+    g.gain.setValueAtTime(.001,at);g.gain.exponentialRampToValueAtTime(.6,at+.03);g.gain.exponentialRampToValueAtTime(.001,at+len);
+    o.connect(g).connect(audio.destination);o.start(at);o.stop(at+len);
+  });
+}
 function beep(){
   audio=audio||new (window.AudioContext||window.webkitAudioContext)();
   audio.resume();
@@ -218,6 +230,7 @@ $('start').onclick=()=>{
   connect();
 };
 $('test').onclick=beep;
+$('ptest').onclick=chime;
 $('ex').onchange=()=>{const was=running;stop();$('alerts').innerHTML='';$('none').hidden=false;if(was)$('start').click()};
 
 setInterval(()=>{
@@ -252,7 +265,7 @@ function checkPrice(s,price){
     a.hit=new Date().toLocaleTimeString();save();render();
     if(tg.url)queue=queue.then(()=>call('POST',JSON.stringify({id:a.id,price}))).catch(e=>$('wstatus').textContent='Instant send failed: '+e.message);
     $('pstatus').textContent=`${a.name?a.name+': ':''}${s} ${a.up?'rose':'fell'} to ${price} (target ${a.target})`;
-    beep();setTimeout(beep,900);setTimeout(beep,1800);
+    chime();
     navigator.vibrate?.([500,150,500,150,500]);
     try{if(window.Notification&&Notification.permission==='granted')new Notification(`${s} hit ${a.target}`)}catch(e){}
     show('tabPrice');
