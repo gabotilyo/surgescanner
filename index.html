@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b1220">
 <title>Futures surge scanner</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -101,7 +103,6 @@ td a{display:inline-block;padding:4px 0}
 <label>Telegram worker URL<input id="wurl" type="url" placeholder="https://name.you.workers.dev"></label>
 <label>Secret key<input id="wkey" type="password" autocomplete="off"></label>
 <button id="wsave">Connect Telegram</button>
-<button id="wlink">Copy auto-connect link</button>
 <span id="wstatus" role="status" class="check">Not connected</span>
 </div>
 <p id="pstatus" role="status" style="color:var(--muted)">Press Start scanning first, then add a coin and price.</p>
@@ -348,40 +349,24 @@ function sync(){
 $('wsave').onclick=async()=>{
   tg={url:$('wurl').value.trim(),key:$('wkey').value.trim()};
   $('wstatus').textContent='Testing…';
-  const saved=keep();
   try{
     await call('POST');
+    try{localStorage.setItem('tg',JSON.stringify(tg))}catch(e){}
     await sync();
-    if(!saved)$('wstatus').textContent+=' (this browser blocks saving: use the auto-connect link)';
-  }catch(e){$('wstatus').textContent='Failed: '+e.message}
+  }catch(e){$('wstatus').textContent='Failed: '+e.message;tg={}}
 };
-function keep(){
-  try{localStorage.setItem('tg',JSON.stringify(tg));return localStorage.getItem('tg')!==null}catch(e){return false}
-}
-// auto-connect link: settings travel after the #, which is not sent to the web server
-function fromLink(){
-  if(!location.hash.startsWith('#tg='))return;
-  try{
-    const [url,key]=JSON.parse(decodeURIComponent(location.hash.slice(4)));
-    tg={url,key};$('wurl').value=url;$('wkey').value=key;keep();
-  }catch(e){$('wstatus').textContent='That auto-connect link is incomplete.'}
-}
-$('wlink').onclick=async()=>{
-  if(!tg.url){$('wstatus').textContent='Connect Telegram first, then copy the link.';return}
-  location.hash='tg='+encodeURIComponent(JSON.stringify([tg.url,tg.key]));
-  try{await navigator.clipboard.writeText(location.href);$('wstatus').textContent='Link copied. Keep it private.'}
-  catch(e){$('wstatus').textContent='Copy the link from the address bar. Keep it private.'}
-};
-addEventListener('hashchange',()=>{fromLink();sync()});
-$('tabPrice').addEventListener('click',sync);
-fromLink();
 sync();
 
+try{
+  audio=new (window.AudioContext||window.webkitAudioContext)();
+  const soundState=()=>$('soundhint').hidden=audio.state==='running';
+  audio.onstatechange=soundState;audio.resume();soundState();
+}catch(e){}
 // Start scanning on open. Browsers only allow sound and notification prompts after a tap.
 running=true;$('start').textContent='Stop scanning';connect();
 addEventListener('pointerdown',()=>{
   audio=audio||new (window.AudioContext||window.webkitAudioContext)();
-  audio.resume().then(()=>$('soundhint').hidden=true);
+  audio.resume();
   try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
 },{once:true});
 </script></body></html>
