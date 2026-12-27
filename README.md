@@ -1,4 +1,4 @@
-# Futures Surge Scanner
+# Crypto Price Scanner
 
 A mobile-friendly web app that watches USDT perpetual futures on MEXC and Binance, with sound and Telegram price alerts. No build step and no exchange API keys.
 
