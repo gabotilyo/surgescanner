@@ -14,7 +14,7 @@ A mobile-friendly web app that watches USDT perpetual futures on MEXC and Binanc
   - Volume is above the average of the previous 20 candles
   - 24h turnover meets your minimum (default 1,000,000 USDT)
 - **Liquidity:** lists coins whose last closed candle swept a swing high (buy side) or swing low (sell side) and closed back inside, shows the nearest untouched zones for a chosen coin, and can alert on new sweeps.
-- **Sounds:** three short beeps for a surge, a longer chime of about 5 seconds for a price alert, and two falling tones for a sweep.
+- **Sounds:** three short beeps for a surge, a custom 3-second sound for a price alert, and two falling tones for a sweep.
 - **Telegram status:** a badge beside **Connect Telegram** shows whether you're connected.
 - Responsive design with a colour for each tab. On phones, the tabs sit at the bottom.
 - Starts scanning **MEXC** when opened. Binance can be selected at any time.
