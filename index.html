@@ -386,7 +386,7 @@ function sync(){
       const mine=new Map(alerts.map(a=>[a.id,a]));
       const shared=list.filter(r=>!removed.includes(r.id)).map(r=>{
         const ex=r.ex||'mexc';
-        return {id:r.id,name:r.name,ex,s:ex==='binance'?r.s.replace('_USDT','USDT'):r.s,target:r.target,up:r.up,paused:r.paused,
+        return {id:r.id,name:r.name,ex,s:ex==='binance'?r.s.replace('_USDT','USDT'):r.s,target:r.target,up:r.up,paused:r.paused??mine.get(r.id)?.paused,
           hit:mine.get(r.id)?.hit||(r.hit?'(sent to Telegram)':undefined),synced:true};
       });
       const caught=shared.filter(a=>a.hit==='(sent to Telegram)'&&mine.has(a.id)&&!mine.get(a.id).hit);
@@ -397,6 +397,8 @@ function sync(){
       save();
       if(JSON.stringify(alerts)!==before)render();
       $('wstatus').textContent=`Connected · watching ${list.filter(a=>!a.hit&&!a.paused).length} alert(s)`;
+      if(list.some(r=>r.paused===undefined&&mine.get(r.id)?.paused))
+        $('wstatus').textContent='Not synced: update the Cloudflare worker, it cannot save Pause yet';
     }catch(e){$('wstatus').textContent='Not synced: '+e.message}
   });
 }
