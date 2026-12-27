@@ -5,6 +5,7 @@ A mobile-friendly web app that watches USDT perpetual futures on MEXC and Binanc
 ## Features
 
 - **Surge scanner:** alerts when a coin rises 5% or more (adjustable) above its lowest price of the last 5 minutes, and lists the top movers. Coins below a minimum 24h volume are skipped.
+- **Drop scanner:** alerts when a coin falls 5% or more (adjustable) below its highest price of the last 5 minutes, and lists the biggest drops.
 - **Price alerts:** add, name, edit, pause, resume and remove target prices. The name appears beside the coin and in the Telegram message. With Telegram connected, alerts are shared across devices and checked while the app is closed.
 - **Golden cross:** finds coins whose 50 SMA is still below the 200 SMA but closing in, on 15m, 1h, 4h or 1d candles.
 - **MACD scanner:** lists coins whose last closed candle meets all of these (MACD 12, 26, 9):
