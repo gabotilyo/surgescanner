@@ -18,6 +18,7 @@ A mobile-friendly web app that watches USDT perpetual futures on MEXC and Binanc
 - **Sounds:** three short beeps for a surge, a custom 3-second sound for a price alert, and two falling tones for a sweep.
 - **Telegram status:** a badge beside **Connect Telegram** shows whether you're connected.
 - Responsive design with a colour for each tab. On phones, the tabs sit at the bottom.
+- **Trading sessions:** a bar at the top shows whether the Asian, London and New York sessions are open, and when each opens or closes.
 - Starts scanning **MEXC** when opened. Binance can be selected at any time.
 
 ## Files
